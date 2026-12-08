@@ -56,8 +56,10 @@ Unknown or ambiguous names fail without creating output. Selecting a type
 includes its own members and nested types; unrelated sibling types are excluded.
 `--type` supports C#, `--il` and `-o`, and cannot be combined with `--project`.
 Output files for selected types must be new; existing files and the input are
-preserved. Without `--type`, whole-module and project export retain their existing
-output behavior. `list --all` includes compiler-generated types.
+preserved. The `-o` file outputs from `decompile` (without `--project`),
+`disasm`, `code`, and `report` require a new path and never replace an existing
+file, including the input. `decompile --project` writes a project directory.
+`list --all` includes compiler-generated types.
 
 `report` produces one JSON document on stdout, or writes a new UTF-8 file with
 `-o`/`--output`. It rejects an existing destination, including the input file.

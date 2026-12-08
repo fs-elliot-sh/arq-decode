@@ -185,7 +185,7 @@ internal static class Program
             else
             {
                 if (typeName is null)
-                    File.WriteAllText(output, code, new UTF8Encoding(false));
+                    WriteNewTextFile(output, code);
                 else
                 {
                     using var destination = new FileStream(output, FileMode.CreateNew, FileAccess.Write, FileShare.None);
@@ -211,6 +211,39 @@ internal static class Program
             throw new DecodeError("no input file. Usage: arqdecode info <file>");
         PrintInfo(RequireFile(args[0]));
         return 0;
+    }
+
+    private static void WriteNewTextFile(string path, string content)
+    {
+        string? temporaryPath = null;
+        bool temporaryCreated = false;
+        try
+        {
+            string fullPath = Path.GetFullPath(path);
+            string directory = Path.GetDirectoryName(fullPath)!;
+            string fileName = Path.GetFileName(fullPath);
+            temporaryPath = Path.Combine(directory, $".{fileName}.{Guid.NewGuid():N}.tmp");
+            using (var destination = new FileStream(temporaryPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                temporaryCreated = true;
+                using var writer = new StreamWriter(destination, new UTF8Encoding(false));
+                writer.Write(content);
+            }
+            // The same-directory move publishes the fully written file and rejects
+            // an existing destination without replacing it, even if it appeared meanwhile.
+            File.Move(temporaryPath, fullPath);
+            temporaryCreated = false;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+            or ArgumentException or NotSupportedException)
+        {
+            if (temporaryCreated && temporaryPath is not null)
+            {
+                try { File.Delete(temporaryPath); }
+                catch { /* Preserve the original write error. */ }
+            }
+            throw new DecodeError($"could not create output file '{path}': {ex.Message}");
+        }
     }
 
     private static int CmdHash(string[] args)
@@ -399,7 +432,7 @@ internal static class Program
             Console.Out.Write(listing);
         else
         {
-            File.WriteAllText(output, listing, new UTF8Encoding(false));
+            WriteNewTextFile(output, listing);
             Console.Error.WriteLine($"Disassembly written to: {output} ({listing.Length:N0} chars)");
         }
         return 0;
@@ -455,7 +488,7 @@ internal static class Program
                 Console.Out.Write(rust.ReconstructedCode);
             else
             {
-                File.WriteAllText(output, rust.ReconstructedCode, new UTF8Encoding(false));
+                WriteNewTextFile(output, rust.ReconstructedCode);
                 Console.Error.WriteLine($"Reconstructed Rust code written to: {output} ({rust.ReconstructedCode.Length:N0} chars)");
             }
             return 0;
@@ -497,7 +530,7 @@ internal static class Program
             Console.Out.Write(result);
         else
         {
-            File.WriteAllText(output, result, new UTF8Encoding(false));
+            WriteNewTextFile(output, result);
             Console.Error.WriteLine($"Code written to: {output} ({result.Length:N0} chars)");
         }
         return 0;

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using ArqDecode.Core;
 using static ArqDecode.RegressionTests.TestSuite;
@@ -15,6 +16,7 @@ internal static class CliAnalysisTests
         suite.Add("CLI analysis: managed hash prints both fingerprints", ManagedHashes);
         suite.Add("CLI analysis: UTF-8 output file and overwrite rejection", OutputFile);
         suite.Add("CLI analysis: source cannot be overwritten", ProtectSource);
+        suite.Add("CLI output: decompile, disasm and recovery outputs are create-only", CreateOnlyOutputs);
         suite.Add("CLI analysis: invalid inputs produce no report", InvalidArguments);
     }
 
@@ -107,6 +109,73 @@ internal static class CliAnalysisTests
         var result = await RunAsync("report", input, "-o", input);
         Check(result.ExitCode == 1 && result.StandardOutput.Length == 0 && result.StandardError.Length > 0 &&
             original.AsSpan().SequenceEqual(File.ReadAllBytes(input)), "Report output corrupted its source.");
+    }
+
+    private static async Task CreateOnlyOutputs()
+    {
+        using var work = new TestWorkspace();
+
+        string managed = TypeDecompilationTests.CreateMetadataFixture(work.PathFor("managed.dll"), "escaped");
+        await VerifyCreateOnly(work, ["decompile", managed], managed, "managed.cs", "class");
+        await VerifyCreateOnly(work, ["decompile", managed, "--il"], managed, "managed.il", "");
+
+        string native = AnalysisTests.CreateNativeFixture(work.PathFor("native.exe"));
+        await VerifyCreateOnly(work, ["disasm", native], native, "native.il", "");
+
+        string rust = AnalysisTests.CreateNativeFixture(work.PathFor("rust.exe"));
+        byte[] rustBytes = File.ReadAllBytes(rust);
+        Encoding.ASCII.GetBytes("rustc synthetic fixture").CopyTo(rustBytes, 0x220);
+        File.WriteAllBytes(rust, rustBytes);
+        await VerifyCreateOnly(work, ["code", rust], rust, "rust.txt", "RECONSTRUCTED RUST STRUCTURE");
+
+        string python = AnalysisTests.CreateNativeFixture(work.PathFor("python.exe"));
+        string archivePath = work.PathFor("fixture.pkg");
+        ArchiveTests.CreateArchive(archivePath, new ArchiveTests.ArchiveItem(
+            "entry.py", "FAKE_EMPTY synthetic fixture"u8.ToArray(), 's'));
+        File.WriteAllBytes(python, File.ReadAllBytes(python).Concat(File.ReadAllBytes(archivePath)).ToArray());
+        await VerifyCreateOnly(work, ["code", python], python, "python.txt", "entry.py");
+
+        var invalidDestination = await RunAsync("decompile", managed, "-o", work.PathFor("missing", "output.cs"));
+        Check(invalidDestination.ExitCode == 1 && invalidDestination.StandardOutput.Length == 0 &&
+            invalidDestination.StandardError.StartsWith("error:", StringComparison.Ordinal),
+            "A missing output directory did not produce a user-facing file error.");
+    }
+
+    private static async Task VerifyCreateOnly(
+        TestWorkspace work, string[] command, string input, string outputName, string expectedText)
+    {
+        string output = work.PathFor(outputName);
+        string temporaryPattern = $".{Path.GetFileName(output)}.*.tmp";
+        var created = await RunAsync([.. command, "-o", output]);
+        Check(created.ExitCode == 0 && created.StandardOutput.Length == 0 && File.Exists(output),
+            $"{command[0]} did not create a new output: {created.StandardError}");
+        byte[] createdBytes = File.ReadAllBytes(output);
+        Check(!createdBytes.AsSpan().StartsWith(new byte[] { 0xef, 0xbb, 0xbf }),
+            $"{command[0]} output contains a UTF-8 BOM.");
+        string createdText = new UTF8Encoding(false, true).GetString(createdBytes);
+        Check(createdText.Length > 0 && (expectedText.Length == 0 ||
+            createdText.Contains(expectedText, StringComparison.OrdinalIgnoreCase)),
+            $"{command[0]} output content was empty or unexpected.");
+        Check(!Directory.EnumerateFiles(work.Root, temporaryPattern).Any(),
+            $"{command[0]} left a temporary output after success.");
+
+        byte[] preserved = [0, 1, 2, 255];
+        File.WriteAllBytes(output, preserved);
+        var collision = await RunAsync([.. command, "-o", output]);
+        Check(collision.ExitCode == 1 && collision.StandardOutput.Length == 0 &&
+            collision.StandardError.Contains("error:", StringComparison.Ordinal) &&
+            preserved.AsSpan().SequenceEqual(File.ReadAllBytes(output)) &&
+            !Directory.EnumerateFiles(work.Root, temporaryPattern).Any(),
+            $"{command[0]} overwrote an existing output, leaked a temporary file, or returned the wrong error.");
+
+        byte[] sourceBytes = File.ReadAllBytes(input);
+        string sourceTemporaryPattern = $".{Path.GetFileName(input)}.*.tmp";
+        var sourceCollision = await RunAsync([.. command, "-o", input]);
+        Check(sourceCollision.ExitCode == 1 && sourceCollision.StandardOutput.Length == 0 &&
+            sourceCollision.StandardError.Contains("error:", StringComparison.Ordinal) &&
+            sourceBytes.AsSpan().SequenceEqual(File.ReadAllBytes(input)) &&
+            !Directory.EnumerateFiles(work.Root, sourceTemporaryPattern).Any(),
+            $"{command[0]} overwrote its input file or leaked a temporary file.");
     }
 
     private static async Task InvalidArguments()
