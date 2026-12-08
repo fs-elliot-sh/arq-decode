@@ -32,10 +32,26 @@ arqdecode report application.dll
 arqdecode report application.exe -o analysis.json
 arqdecode decompile application.dll -o application.cs
 arqdecode decompile application.dll --il -o application.il
+arqdecode list application.dll
+arqdecode decompile application.dll --type 'Example.Account'
+arqdecode decompile application.dll --type 'Example.Outer+Inner' --il
+arqdecode decompile application.dll --type 'Example.Container`1' -o container.cs
 arqdecode decompile application.dll --project -o recovered-project
 arqdecode disasm native.exe -n 100
 arqdecode lang native.exe
 ```
+
+`list` prints reflection definition names that can be copied into `--type`.
+Selection is exact and case-sensitive within the input module: nested types use
+`+`, and generic definitions retain their backtick and arity. A global type uses
+its simple name. Literal reflection punctuation in metadata names is escaped
+with a backslash. Quote names in your shell, especially names containing backticks.
+Unknown or ambiguous names fail without creating output. Selecting a type
+includes its own members and nested types; unrelated sibling types are excluded.
+`--type` supports C#, `--il` and `-o`, and cannot be combined with `--project`.
+Output files for selected types must be new; existing files and the input are
+preserved. Without `--type`, whole-module and project export retain their existing
+output behavior. `list --all` includes compiler-generated types.
 
 `report` produces one JSON document on stdout, or writes a new UTF-8 file with
 `-o`/`--output`. It rejects an existing destination, including the input file.
@@ -66,7 +82,9 @@ $cli = (Resolve-Path 'src/ArqDecode.Cli/bin/Release/net8.0-windows/arqdecode.dll
 
 Tests cover archive boundaries, process timeouts, Python recovery helpers,
 fingerprint vectors, report metadata, JSON output and protection of source and
-existing output files. Test PE fixtures are generated as data and never run.
+existing output files. Type checks cover exact names, nested/generic selection,
+namespace collisions, list-to-selection round trips and malformed metadata.
+Test PE fixtures are generated as data and never run.
 CLI checks use redirected streams and create no windows. Two file symlink
 checks may be skipped when Windows denies symlink creation. Running the test
 executable without `--cli` skips the CLI-specific checks explicitly.

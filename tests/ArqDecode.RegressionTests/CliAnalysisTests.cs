@@ -18,7 +18,7 @@ internal static class CliAnalysisTests
         suite.Add("CLI analysis: invalid inputs produce no report", InvalidArguments);
     }
 
-    private static async Task<ExternalProcessResult> RunAsync(params string[] arguments)
+    internal static async Task<ExternalProcessResult> RunAsync(params string[] arguments)
     {
         string? cli = Environment.GetEnvironmentVariable("ARQDECODE_TEST_CLI");
         if (string.IsNullOrWhiteSpace(cli))
@@ -33,7 +33,7 @@ internal static class CliAnalysisTests
         start.ArgumentList.Add(cli);
         foreach (string argument in arguments) start.ArgumentList.Add(argument);
         var result = await ExternalProcessRunner.RunAsync(start, TimeSpan.FromSeconds(15));
-        Check(!result.TimedOut && !result.OutputTruncated, "CLI analysis hung or exceeded its output limit.");
+        Check(!result.TimedOut && !result.OutputTruncated, "CLI hung or exceeded its output limit.");
         return result;
     }
 

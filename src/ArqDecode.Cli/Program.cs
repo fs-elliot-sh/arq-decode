@@ -117,6 +117,7 @@ internal static class Program
     {
         string? input = null;
         string? output = null;
+        string? typeName = null;
         bool asProject = false;
         bool asIL = false;
 
@@ -126,7 +127,16 @@ internal static class Program
             switch (a)
             {
                 case "-o" or "--output":
+                    if (output is not null) throw new DecodeError("decompile accepts only one output path.");
                     output = Expect(args, ref i, "-o/--output");
+                    if (string.IsNullOrWhiteSpace(output) || output.StartsWith('-'))
+                        throw new DecodeError("option -o/--output expects an output path.");
+                    break;
+                case "--type":
+                    if (typeName is not null) throw new DecodeError("decompile accepts only one --type selector.");
+                    typeName = Expect(args, ref i, "--type");
+                    if (string.IsNullOrWhiteSpace(typeName) || typeName.StartsWith('-'))
+                        throw new DecodeError("option --type expects a non-empty reflection type name.");
                     break;
                 case "-p" or "--project":
                     asProject = true;
@@ -139,38 +149,58 @@ internal static class Program
                         throw new DecodeError($"unknown option '{a}' for decompile.");
                     if (input is not null)
                         throw new DecodeError("more than one input file given.");
+                    if (string.IsNullOrWhiteSpace(a)) throw new DecodeError("decompile expects an input file.");
                     input = a;
                     break;
             }
         }
 
         if (input is null)
-            throw new DecodeError("no input file. Usage: arqdecode decompile <file.dll|file.exe> [-o out] [--project] [--il]");
+            throw new DecodeError("no input file. Usage: arqdecode decompile <file.dll|file.exe> [--type name] [-o out] [--project] [--il]");
+        if (typeName is not null && asProject)
+            throw new DecodeError("--type cannot be combined with --project.");
 
         string path = RequireFile(input);
 
-        if (asProject)
+        try
         {
-            string dir = output ?? Path.Combine(
-                Directory.GetCurrentDirectory(),
-                Path.GetFileNameWithoutExtension(path) + ".decompiled");
-            Decompiler.DecompileToProject(path, dir);
-            Console.Error.WriteLine($"Decompiled project written to: {dir}");
+            if (asProject)
+            {
+                string dir = output ?? Path.Combine(
+                    Directory.GetCurrentDirectory(),
+                    Path.GetFileNameWithoutExtension(path) + ".decompiled");
+                Decompiler.DecompileToProject(path, dir);
+                Console.Error.WriteLine($"Decompiled project written to: {dir}");
+                return 0;
+            }
+
+            string code = typeName is null
+                ? (asIL ? Decompiler.DecompileWholeToIL(path) : Decompiler.DecompileWhole(path))
+                : (asIL ? Decompiler.DecompileTypeToIL(path, typeName) : Decompiler.DecompileType(path, typeName));
+            if (output is null)
+            {
+                Console.Out.Write(code);
+                if (!code.EndsWith('\n')) Console.Out.WriteLine();
+            }
+            else
+            {
+                if (typeName is null)
+                    File.WriteAllText(output, code, new UTF8Encoding(false));
+                else
+                {
+                    using var destination = new FileStream(output, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+                    using var writer = new StreamWriter(destination, new UTF8Encoding(false));
+                    writer.Write(code);
+                }
+                Console.Error.WriteLine($"Decompiled {(asIL ? "IL" : "C#")} written to: {output} ({code.Length:N0} chars)");
+            }
             return 0;
         }
-
-        string code = asIL ? Decompiler.DecompileWholeToIL(path) : Decompiler.DecompileWhole(path);
-        if (output is null)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or BadImageFormatException
+            or ArgumentException or NotSupportedException)
         {
-            Console.Out.Write(code);
-            if (!code.EndsWith('\n')) Console.Out.WriteLine();
+            throw new DecodeError($"could not decompile: {ex.Message}");
         }
-        else
-        {
-            File.WriteAllText(output, code, new UTF8Encoding(false));
-            Console.Error.WriteLine($"Decompiled {(asIL ? "IL" : "C#")} written to: {output} ({code.Length:N0} chars)");
-        }
-        return 0;
     }
 
     // ---- info --------------------------------------------------------------
@@ -517,7 +547,11 @@ internal static class Program
         {
             if (a is "--all" or "-a") all = true;
             else if (a.StartsWith('-')) throw new DecodeError($"unknown option '{a}' for list.");
-            else input = a;
+            else
+            {
+                if (input is not null) throw new DecodeError("more than one input file given.");
+                input = a;
+            }
         }
         if (input is null)
             throw new DecodeError("no input file. Usage: arqdecode list <file> [--all]");
@@ -821,7 +855,8 @@ internal static class Program
               arqdecode <command> [options]
 
             COMMANDS
-              decompile <file> [-o <out>] [--project] [--il]  Decompile .NET to C# (or CIL / IL)
+              decompile <file> [--type <name>] [-o <out>] [--project] [--il]
+                                                             Decompile .NET to C# (or CIL / IL)
               disasm <file> [-s <sect>] [-n N] [--full]       Disassemble a native x86/x64 binary
               code <file> [-e <script>] [-o <out>]           Recover code/structure from Python (.exe) or Rust (.exe)
               extract <file> [-o <dir>]                      Unpack all PyInstaller & PYZ members
@@ -829,7 +864,7 @@ internal static class Program
               info <file>                                    Show metadata (.NET or native PE)
               hash <file>                                    Show MD5, SHA-256, Imphash & entropy
               report <file> [-o <out.json>]                   Write a local JSON analysis report
-              list <file> [--all]                            List type names
+              list <file> [--all]                            List exact reflection type names
               repl                                           Interactive menu / Explorer picker
               help | version
 
@@ -839,11 +874,16 @@ internal static class Program
               -p, --project         Reconstruct a full Visual Studio project
                                     (.csproj + all source files) in the output dir.
               --il                  Disassemble to Common Intermediate Language (CIL/IL).
+              --type <name>         Select one exact, case-sensitive reflection definition name.
+                                    Nested: Namespace.Outer+Inner; generic: Namespace.Type`1.
+                                    Incompatible with --project. Output file must be new.
 
             EXAMPLES
               arqdecode info app.dll
               arqdecode decompile app.dll -o app.cs
               arqdecode decompile app.dll --il -o app.il
+              arqdecode list app.dll
+              arqdecode decompile app.dll --type 'Example.Outer+Inner' --il
               arqdecode decompile app.exe --project -o ./app-src
               arqdecode hash native.exe
               arqdecode report app.dll -o app-report.json

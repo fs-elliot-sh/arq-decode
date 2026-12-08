@@ -30,6 +30,8 @@ internal static class Program
         RecoveryTests.Register(tests);
         AnalysisTests.Register(tests);
         CliAnalysisTests.Register(tests);
+        TypeDecompilationTests.Register(tests);
+        CliTypeTests.Register(tests);
         return args is ["--single", var name]
             ? await tests.RunSingleAsync(name)
             : await tests.RunAsync();
