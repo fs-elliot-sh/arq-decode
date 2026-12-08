@@ -1,0 +1,27 @@
+# Generated output
+**/bin/
+**/obj/
+/dist/
+/tests/out/
+/tests/pybuild/
+/tests/pycdc/
+*.exe
+*.dll
+*.pdb
+*.pyc
+*.log
+
+# Local tools, samples and workspace state
+/tools/
+/samples/
+/.work/
+/.claude/
+/.codex/
+/.aws/
+/.vs/
+/.vscode/
+/AGENTS.md
+/WORK_STATUS.md
+/AI_PROMPT.md
+*.user
+*.suo

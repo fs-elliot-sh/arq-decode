@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>arqdecode</AssemblyName>
+    <RootNamespace>ArqDecode.Cli</RootNamespace>
+    <Version>0.3.1</Version>
+    <Product>Arq Decode</Product>
+    <Description>Decompiler for .NET and native binaries with language detection and Python code recovery (CLI).</Description>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ArqDecode.Core\ArqDecode.Core.csproj" />
+  </ItemGroup>
+
+</Project>

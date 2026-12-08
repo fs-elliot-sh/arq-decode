@@ -1,0 +1,149 @@
+<Window x:Class="ArqDecode.Gui.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:avalonEdit="http://icsharpcode.net/sharpdevelop/avalonedit"
+        Title="Arq Decode — Reverse Engineering &amp; Decompilation Suite"
+        Height="820" Width="1280"
+        MinHeight="600" MinWidth="900"
+        WindowStartupLocation="CenterScreen"
+        Background="#101216" Foreground="#F3F4F6"
+        AllowDrop="True" Drop="Window_Drop" DragEnter="Window_DragEnter">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Top Navigation & Action Bar -->
+        <Border Grid.Row="0" Background="#16181F" BorderBrush="#262A36" BorderThickness="0,0,0,1" Padding="12,10">
+            <DockPanel LastChildFill="True">
+                <!-- Branding -->
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,24,0">
+                    <TextBlock Text="🛡️" FontSize="18" Margin="0,0,8,0" VerticalAlignment="Center" />
+                    <TextBlock Text="ARQ DECODE" FontWeight="Bold" FontSize="15" Foreground="#F3F4F6" VerticalAlignment="Center" />
+                    <Border Background="#252A3A" CornerRadius="4" Padding="6,2" Margin="10,0,0,0" VerticalAlignment="Center">
+                        <TextBlock Text="v0.3.1" FontSize="10" FontWeight="SemiBold" Foreground="#818CF8" />
+                    </Border>
+                </StackPanel>
+
+                <!-- Actions -->
+                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                    <Button x:Name="OpenBtn" Content="📂 Open Binary" Click="OpenBtn_Click" Margin="0,0,6,0" />
+                    <Button x:Name="SaveBtn" Content="💾 Save Code" Click="SaveBtn_Click" IsEnabled="False" Margin="0,0,6,0" />
+                    <Button x:Name="ProjectBtn" Content="📦 Export Project" Click="ProjectBtn_Click" IsEnabled="False" Margin="0,0,6,0" />
+                    <Button x:Name="ILBtn" Content="⚙️ View IL" Click="ILBtn_Click" Visibility="Collapsed" Margin="0,0,6,0"
+                            ToolTip="Toggle between reconstructed C# and CIL / IL bytecode" />
+                    <Button x:Name="WordWrapBtn" Content="Wrap" Click="WordWrapBtn_Click" Padding="10,6" Margin="0,0,4,0"
+                            ToolTip="Toggle Word Wrap" />
+                </StackPanel>
+
+                <!-- Active File Badge -->
+                <Border x:Name="FileBadge" Background="#1D202B" BorderBrush="#2C3142" BorderThickness="1"
+                        CornerRadius="6" Padding="10,4" HorizontalAlignment="Left" VerticalAlignment="Center"
+                        Visibility="Collapsed">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock x:Name="FileBadgeIcon" Text="📄" Margin="0,0,6,0" FontSize="12" />
+                        <TextBlock x:Name="FileBadgeText" Text="binary.exe" FontWeight="Medium" Foreground="#E5E7EB" FontSize="12" />
+                        <TextBlock x:Name="FileBadgeDetail" Text=" • .NET 8.0" Foreground="#9CA3AF" FontSize="11" Margin="6,0,0,0" />
+                    </StackPanel>
+                </Border>
+            </DockPanel>
+        </Border>
+
+        <!-- Main Body: Sidebar + Code Editor -->
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="340" MinWidth="220" MaxWidth="600" />
+                <ColumnDefinition Width="5" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <!-- Sidebar -->
+            <Border Grid.Column="0" Background="#14161C" BorderBrush="#242834" BorderThickness="0,0,1,0">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Sidebar Header -->
+                    <Border Grid.Row="0" Background="#181B23" BorderBrush="#242834" BorderThickness="0,0,0,1" Padding="12,8">
+                        <DockPanel>
+                            <TextBlock Text="STRUCTURE EXPLORER" FontWeight="SemiBold" FontSize="11"
+                                       Foreground="#858D9F" VerticalAlignment="Center" />
+                            <TextBlock x:Name="TreeItemCount" Text="" Foreground="#636B7E" FontSize="11"
+                                       HorizontalAlignment="Right" VerticalAlignment="Center" />
+                        </DockPanel>
+                    </Border>
+
+                    <!-- File Tree -->
+                    <TreeView x:Name="FileTree" Grid.Row="1"
+                              SelectedItemChanged="FileTree_SelectedItemChanged"
+                              Padding="6,8" Background="Transparent" />
+                </Grid>
+            </Border>
+
+            <!-- Grid Splitter -->
+            <GridSplitter Grid.Column="1" Width="5" HorizontalAlignment="Stretch"
+                          Background="#1C1E26" Cursor="SizeWE" />
+
+            <!-- Code Editor Area -->
+            <Grid Grid.Column="2" Background="#121419">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <!-- Code Editor Header / Tab bar -->
+                <Border Grid.Row="0" Background="#171A21" BorderBrush="#242834" BorderThickness="0,0,0,1" Padding="14,8">
+                    <DockPanel LastChildFill="True">
+                        <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                            <Border x:Name="LangTag" Background="#242939" CornerRadius="4" Padding="7,2" Margin="0,0,6,0">
+                                <TextBlock x:Name="LangTagText" Text="C#" FontSize="10.5" FontWeight="SemiBold" Foreground="#818CF8" />
+                            </Border>
+                            <TextBlock x:Name="LineCountText" Text="0 lines" Foreground="#6B7280" FontSize="11.5"
+                                       VerticalAlignment="Center" Margin="4,0,0,0" />
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock x:Name="CodeHeaderIcon" Text="📝" Margin="0,0,6,0" FontSize="13" />
+                            <TextBlock x:Name="CodeHeader" Text="Open a binary (.exe / .dll) or drop a file to start"
+                                       FontWeight="SemiBold" FontSize="13" Foreground="#E5E7EB" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+
+                <!-- AvalonEdit TextEditor -->
+                <avalonEdit:TextEditor x:Name="CodeEditor" Grid.Row="1"
+                                       FontFamily="Consolas, Cascadia Code, Courier New"
+                                       FontSize="13"
+                                       Foreground="#DCDCDC"
+                                       Background="#121419"
+                                       ShowLineNumbers="True"
+                                       LineNumbersForeground="#565D6D"
+                                       IsReadOnly="True"
+                                       HorizontalScrollBarVisibility="Auto"
+                                       VerticalScrollBarVisibility="Auto"
+                                       Padding="8,8" />
+            </Grid>
+        </Grid>
+
+        <!-- Status Bar -->
+        <Border Grid.Row="2" Background="#14161C" BorderBrush="#242834" BorderThickness="0,1,0,0" Padding="12,6">
+            <DockPanel LastChildFill="True">
+                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                    <TextBlock x:Name="StatusInfo" Text="Ready" Foreground="#6B7280" FontSize="11.5" Margin="0,0,12,0" />
+                    <TextBlock Text="UTF-8" Foreground="#4B5563" FontSize="11" />
+                </StackPanel>
+
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Ellipse x:Name="StatusDot" Width="7" Height="7" Fill="#10B981" Margin="0,0,8,0" />
+                    <TextBlock x:Name="StatusText" Text="Ready — Drop a .NET assembly, Python packed executable, or native binary here"
+                               Foreground="#9CA3AF" FontSize="12" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+    </Grid>
+</Window>
