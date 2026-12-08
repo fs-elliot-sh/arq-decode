@@ -4,6 +4,12 @@ Arq Decode is a local Windows tool for .NET decompilation and static analysis of
 PE executables and libraries. It includes a console interface and a WPF viewer.
 Analysis does not require an account or upload the input file.
 
+In the WPF viewer, press **Ctrl+F** to search the text currently displayed in
+the code editor. Use **F3** and **Shift+F3** to move through matches. Search
+does not edit or upload the displayed content; its panel follows the current
+document as you select another result in the file tree. The search panel is
+localized to Russian when the Windows UI language is Russian.
+
 Supported workflows include C#/IL decompilation, .NET project reconstruction,
 x86/x64 disassembly, PE metadata and language detection, PyInstaller extraction,
 and reconstruction of available Rust structure. Recovery depends on the input;

@@ -1,4 +1,5 @@
 using System.IO;
+using System.Globalization;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
@@ -6,6 +7,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using ArqDecode.Core;
 using ICSharpCode.AvalonEdit.Highlighting;
+using ICSharpCode.AvalonEdit.Search;
 using Microsoft.Win32;
 
 namespace ArqDecode.Gui;
@@ -46,11 +48,27 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        var searchPanel = SearchPanel.Install(CodeEditor);
+        if (string.Equals(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName, "ru", StringComparison.OrdinalIgnoreCase))
+            searchPanel.Localization = new RussianSearchLocalization();
+        searchPanel.RegisterCommands(CommandBindings);
+
         Loaded += async (_, _) =>
         {
             if (App.MainWindow_Pending is { } pending)
                 await LoadFileAsync(pending);
         };
+    }
+
+    private sealed class RussianSearchLocalization : ICSharpCode.AvalonEdit.Search.Localization
+    {
+        public override string MatchCaseText => "Учитывать регистр";
+        public override string MatchWholeWordsText => "Только целые слова";
+        public override string UseRegexText => "Регулярное выражение";
+        public override string FindNextText => "Найти следующее (F3)";
+        public override string FindPreviousText => "Найти предыдущее (Shift+F3)";
+        public override string ErrorText => "Ошибка: ";
+        public override string NoMatchesFoundText => "Совпадений не найдено";
     }
 
     // ---- drag & drop -------------------------------------------------------
