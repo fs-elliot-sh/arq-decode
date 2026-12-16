@@ -59,6 +59,7 @@ internal static class CliTypeTests
             byte[] bytes = File.ReadAllBytes(output);
             Check(!bytes.AsSpan().StartsWith(new byte[] { 0xef, 0xbb, 0xbf }), "Selected output has a UTF-8 BOM.");
             TypeDecompilationTests.CheckOnlyMarker(new UTF8Encoding(false, true).GetString(bytes), "TYPE_UNICODE_MARKER");
+            CheckNoTemporaryFiles(work, output, "Successful selected output");
         }
     }
 
@@ -67,19 +68,38 @@ internal static class CliTypeTests
         using var work = new TestWorkspace();
         string input = work.PathFor("source.dll");
         File.Copy(TypeDecompilationTests.Input, input);
-        string output = work.PathFor("existing.cs");
-        File.WriteAllText(output, "sentinel");
         byte[] original = File.ReadAllBytes(input);
-        foreach (string destination in new[] { output, input })
+
+        foreach (bool il in new[] { false, true })
         {
-            var result = await RunAsync("decompile", input, "--type", "TypeFixtures.Alpha.Widget", "-o", destination);
-            CheckUserError(result);
-            Check(original.AsSpan().SequenceEqual(File.ReadAllBytes(input)) && File.ReadAllText(output) == "sentinel",
-                "Selected output overwrote an existing file or input.");
+            string output = work.PathFor(il ? "existing.il" : "existing.cs");
+            byte[] sentinel = Encoding.UTF8.GetBytes("sentinel");
+            File.WriteAllBytes(output, sentinel);
+
+            string[] outputCommand = ["decompile", input, "--type", "TypeFixtures.Alpha.Widget", "-o", output];
+            var outputCollision = await RunAsync(il ? [.. outputCommand, "--il"] : outputCommand);
+            CheckUserError(outputCollision);
+            Check(original.AsSpan().SequenceEqual(File.ReadAllBytes(input)) &&
+                sentinel.AsSpan().SequenceEqual(File.ReadAllBytes(output)),
+                "Selected output overwrote an existing file or changed its source.");
+            CheckNoTemporaryFiles(work, output, "Existing selected destination");
+
+            string[] sourceCommand = ["decompile", input, "--type", "TypeFixtures.Alpha.Widget", "-o", input];
+            var sourceCollision = await RunAsync(il ? [.. sourceCommand, "--il"] : sourceCommand);
+            CheckUserError(sourceCollision);
+            Check(original.AsSpan().SequenceEqual(File.ReadAllBytes(input)) &&
+                sentinel.AsSpan().SequenceEqual(File.ReadAllBytes(output)),
+                "Selected output overwrote its input or changed an existing output.");
+            CheckNoTemporaryFiles(work, input, "Selected output matching its source");
+
+            var unknown = await RunAsync(il
+                ? ["decompile", input, "--type", "Missing.Type", "-o", output, "--il"]
+                : ["decompile", input, "--type", "Missing.Type", "-o", output]);
+            CheckUserError(unknown);
+            Check(sentinel.AsSpan().SequenceEqual(File.ReadAllBytes(output)),
+                "Failed selection damaged an existing output.");
+            CheckNoTemporaryFiles(work, output, "Failed selected decompilation");
         }
-        var unknown = await RunAsync("decompile", input, "--type", "Missing.Type", "-o", output);
-        CheckUserError(unknown);
-        Check(File.ReadAllText(output) == "sentinel", "Failed selection damaged an existing output.");
     }
 
     private static async Task InvalidArguments()
@@ -148,6 +168,13 @@ internal static class CliTypeTests
         var result = await RunAsync("decompile", input, "--project", "-o", project);
         Check(result.ExitCode == 0 && Directory.EnumerateFiles(project, "*.csproj").Any() &&
             Directory.EnumerateFiles(project, "*.cs", SearchOption.AllDirectories).Any(), "Project export regressed: " + result.StandardError);
+    }
+
+    private static void CheckNoTemporaryFiles(TestWorkspace work, string output, string context)
+    {
+        string pattern = $".{Path.GetFileName(output)}.*.tmp";
+        Check(!Directory.EnumerateFiles(work.Root, pattern, SearchOption.TopDirectoryOnly).Any(),
+            $"{context} left a temporary output file.");
     }
 
     private static void CheckUserError(ExternalProcessResult result) => Check(

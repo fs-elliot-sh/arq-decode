@@ -184,14 +184,7 @@ internal static class Program
             }
             else
             {
-                if (typeName is null)
-                    WriteNewTextFile(output, code);
-                else
-                {
-                    using var destination = new FileStream(output, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-                    using var writer = new StreamWriter(destination, new UTF8Encoding(false));
-                    writer.Write(code);
-                }
+                WriteNewTextFile(output, code);
                 Console.Error.WriteLine($"Decompiled {(asIL ? "IL" : "C#")} written to: {output} ({code.Length:N0} chars)");
             }
             return 0;
